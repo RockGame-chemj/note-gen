@@ -1,0 +1,66 @@
+name: Build unsigned iOS IPA
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ios-unsigned-build]
+
+permissions:
+  contents: read
+
+jobs:
+  build-ios:
+    runs-on: macos-15-intel
+    timeout-minutes: 120
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v7
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+        with:
+          version: 10.28.2
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install Rust toolchain and iOS target
+        run: |
+          rustc --version
+          rustup target add aarch64-apple-ios
+
+      - name: Show Xcode and install XcodeGen
+        run: |
+          xcodebuild -version
+          xcodebuild -showsdks
+          if ! command -v xcodegen >/dev/null 2>&1; then
+            brew install xcodegen
+          fi
+          xcodegen --version
+
+      - name: Install frontend dependencies
+        run: pnpm install
+
+      - name: Init Tauri iOS project
+        run: pnpm tauri ios init --ci
+
+      - name: Build unsigned IPA
+        run: pnpm tauri ios build --ci --no-sign
+        env:
+          CI: "true"
+
+      - name: List build outputs
+        if: always()
+        run: |
+          find src-tauri/gen/apple/build -maxdepth 6 -type f \( -name '*.ipa' -o -name '*.app' \) 2>/dev/null | head -50 || true
+
+      - name: Upload unsigned IPA
+        uses: actions/upload-artifact@v4
+        with:
+          name: NoteGen-unsigned-ipa-intel
+          path: src-tauri/gen/apple/build/**/*.ipa
+          if-no-files-found: error
+          retention-days: 7
