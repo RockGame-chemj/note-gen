@@ -1,9 +1,7 @@
-name: Build unsigned iOS IPA
+name: Build unsigned iOS IPA (Intel)
 
 on:
   workflow_dispatch:
-  push:
-    branches: [ios-unsigned-build]
 
 permissions:
   contents: read
@@ -32,14 +30,17 @@ jobs:
           rustc --version
           rustup target add aarch64-apple-ios
 
-      - name: Show Xcode and install XcodeGen
+      - name: Install prebuilt XcodeGen
         run: |
           xcodebuild -version
-          xcodebuild -showsdks
-          if ! command -v xcodegen >/dev/null 2>&1; then
-            brew install xcodegen
-          fi
-          xcodegen --version
+          curl -fsSL -o /tmp/xcodegen.zip https://github.com/yonaskolb/XcodeGen/releases/download/2.49.1/xcodegen.zip
+          rm -rf /tmp/xcodegen && mkdir -p /tmp/xcodegen
+          unzip -q -o /tmp/xcodegen.zip -d /tmp/xcodegen
+          XG=$(find /tmp/xcodegen -type f -name xcodegen | head -1)
+          echo "XcodeGen binary: $XG"
+          chmod +x "$XG"
+          echo "$(dirname "$XG")" >> "$GITHUB_PATH"
+          "$XG" --version
 
       - name: Install frontend dependencies
         run: pnpm install
@@ -55,7 +56,7 @@ jobs:
       - name: List build outputs
         if: always()
         run: |
-          find src-tauri/gen/apple/build -maxdepth 6 -type f \( -name '*.ipa' -o -name '*.app' \) 2>/dev/null | head -50 || true
+          find src-tauri/gen/apple/build -maxdepth 7 -type f \( -name '*.ipa' -o -name '*.app' \) 2>/dev/null | head -50 || true
 
       - name: Upload unsigned IPA
         uses: actions/upload-artifact@v4
