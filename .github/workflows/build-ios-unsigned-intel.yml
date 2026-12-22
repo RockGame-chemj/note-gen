@@ -46,7 +46,18 @@ jobs:
         run: pnpm install
 
       - name: Init Tauri iOS project
-        run: pnpm tauri ios init --ci
+        run: |
+          # iOS init tries to install optional device-debugging tools with Homebrew.
+          # They are not needed to compile or archive the app. Shadow only those
+          # tools for this single init command so it proceeds to XcodeGen directly.
+          STUBS=/tmp/ios-build-stubs
+          mkdir -p "$STUBS"
+          printf '%s\n' '#!/bin/sh' 'exit 0' > "$STUBS/idevicesyslog"
+          printf '%s\n' '#!/bin/sh' 'exit 0' > "$STUBS/gem"
+          printf '%s\n' '#!/bin/sh' 'exit 0' > "$STUBS/pod"
+          printf '%s\n' '#!/bin/sh' 'if [ "$1" = "outdated" ]; then printf "{\"formulae\":[]}\n"; fi' 'exit 0' > "$STUBS/brew"
+          chmod +x "$STUBS/idevicesyslog" "$STUBS/gem" "$STUBS/pod" "$STUBS/brew"
+          PATH="$STUBS:$PATH" pnpm tauri ios init --ci
 
       - name: Build unsigned IPA
         run: pnpm tauri ios build --ci --no-sign
